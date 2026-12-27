@@ -33,7 +33,7 @@ public class AppearanceActivity extends BaseActivity {
         selected(mainTab,!floating);selected(floatingTab,floating);
         LinearLayout controls=Ui.column(this);controls.setPadding(dp(14),dp(4),dp(14),dp(4));controls.setBackground(Ui.bg(this,Ui.CARD,16));body.addView(controls);
         if(floating){
-            overlay=toggle(controls,tr("悬浮字幕","Floating captions"),tr("整块可拖动 · 拖到屏幕边缘隐藏，点击把手展开","Drag anywhere · tuck at an edge, tap the handle to expand"),AppPrefs.overlay(this),(v,on)->{
+            overlay=toggle(controls,tr("悬浮字幕","Floating captions"),tr("整块可拖动 · 顶栏可调字号/原文 · 拖到屏幕边缘隐藏，点击把手展开","Drag anywhere · adjust size/source at the top · tuck at an edge, tap the handle to expand"),AppPrefs.overlay(this),(v,on)->{
                 if(refreshing)return;AppPrefs.put(this,"overlay",on);CaptionState.S.overlay=on&&Settings.canDrawOverlays(this);CaptionState.S.changed();
                 if(on&&!Settings.canDrawOverlays(this))startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));
             });divider(controls);

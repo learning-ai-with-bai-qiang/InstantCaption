@@ -4,7 +4,7 @@ android {
     namespace 'com.localcaption.instant'
     compileSdk 36
     defaultConfig {
-        applicationId project.findProperty('applicationId') ?: 'com.localcaption.instant'
+        applicationId project.findProperty('applicationId') ?: 'com.localcaption.instant.fork'
         minSdk 29
         targetSdk 36
         versionCode 30

@@ -2,12 +2,15 @@ package com.localcaption.instant;
 
 import android.animation.*;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.view.*;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.*;
+import java.util.ArrayList;
+import java.util.List;
 
 /** A single movable window. A tucked window occupies only the edge handle's touch area. */
 @android.annotation.SuppressLint("RtlHardcoded") // Left/right docking uses physical screen edges in every locale.
@@ -15,6 +18,7 @@ final class FloatingCaptionOverlay {
     private final Context context;
     private final WindowManager windows;
     private final Rect safe=new Rect();
+    private final List<View> quickActions=new ArrayList<>();
     private Surface surface;
     private FloatingCaptionPanel panel;
     private TextView translated,recognized,handle;
@@ -35,7 +39,7 @@ final class FloatingCaptionOverlay {
         if(!dragging&&animation==null)place();
     }
     void hide(){
-        cancelAnimation();dragging=false;
+        cancelAnimation();dragging=false;quickActions.clear();
         if(surface!=null){try{windows.removeViewImmediate(surface);}catch(IllegalArgumentException ignored){}surface=null;}
     }
     void configurationChanged(){boolean visible=surface!=null;hide();if(visible)show(latestText,latestSource);}
@@ -50,8 +54,9 @@ final class FloatingCaptionOverlay {
         }
     }
     private void attach(){
-        readBounds();surface=new Surface();
+        readBounds();surface=new Surface();quickActions.clear();
         panel=new FloatingCaptionPanel(context,false);translated=panel.translated;recognized=panel.recognized;
+        attachQuickActions();
         surface.addView(panel,new FrameLayout.LayoutParams(-1,-2));
         handle=label("",28,Ui.MINT);handle.setGravity(Gravity.CENTER);
         surface.addView(handle,new FrameLayout.LayoutParams(dp(32),dp(64),Gravity.LEFT));
@@ -63,6 +68,45 @@ final class FloatingCaptionOverlay {
         if(Build.VERSION.SDK_INT>=30)params.setFitInsetsTypes(0);
         updateText();measureAndPosition();
         try{windows.addView(surface,params);}catch(RuntimeException e){surface=null;throw e;}
+    }
+    private void attachQuickActions(){
+        quickActions.add(action("A−",Ui.t(context,"缩小悬浮字幕","Smaller captions"),36,()->stepFont(-2)));
+        quickActions.add(action("A+",Ui.t(context,"放大悬浮字幕","Larger captions"),36,()->stepFont(2)));
+        TextView source=action(Ui.t(context,"原文","Source"),Ui.t(context,"显示或隐藏原文","Show or hide source"),44,()->AppPrefs.put(context,"overlaySource",!AppPrefs.overlaySource(context)));
+        panel.bindSourceToggle(source);
+        quickActions.add(source);
+        quickActions.add(action("⚙︎",Ui.t(context,"悬浮字幕设置","Floating caption settings"),36,this::openSettings));
+    }
+    private TextView action(String label,String description,int widthDp,Runnable runnable){
+        TextView view=FloatingCaptionPanel.actionButton(context,label,description,()->surfacePost(runnable));
+        panel.addHeaderAction(view,widthDp);
+        return view;
+    }
+    private void surfacePost(Runnable runnable){
+        Surface current=surface;
+        if(current!=null)current.post(runnable);else runnable.run();
+    }
+    private void stepFont(int delta){
+        int current=AppPrefs.overlayFont(context);
+        int next=Math.max(20,Math.min(38,current+delta));
+        if(next!=current)AppPrefs.put(context,"overlayFont",next);
+    }
+    private void openSettings(){
+        try{
+            Intent intent=new Intent(context,AppearanceActivity.class);
+            intent.putExtra("floating",true);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            context.startActivity(intent);
+        }catch(RuntimeException ignored){}
+    }
+    private boolean tapQuickAction(float rawX,float rawY){
+        if(edge!=0||panel==null||panel.getVisibility()!=View.VISIBLE)return false;
+        Rect bounds=new Rect();
+        for(View view:quickActions){
+            if(view.getVisibility()!=View.VISIBLE)continue;
+            if(view.getGlobalVisibleRect(bounds)&&bounds.contains((int)rawX,(int)rawY)){view.performClick();return true;}
+        }
+        return false;
     }
     private TextView label(String text,int size,int color){TextView v=Ui.text(context,text,size,color);v.setIncludeFontPadding(false);return v;}
     private void updateText(){
@@ -125,7 +169,10 @@ final class FloatingCaptionOverlay {
             }
             if(action==MotionEvent.ACTION_UP){
                 dragging=false;
-                if(!moved){performClick();return true;}
+                if(!moved){
+                    if(!tapQuickAction(event.getRawX(),event.getRawY()))performClick();
+                    return true;
+                }
                 rememberPosition();
                 boolean horizontalIntent=Math.abs(dx)>=dp(40)&&Math.abs(dx)>.65f*Math.abs(dy);
                 if(edge==0&&horizontalIntent&&dx<0&&params.x<=safe.left+dp(20))dock(-1);

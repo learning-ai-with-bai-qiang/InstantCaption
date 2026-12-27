@@ -25,7 +25,7 @@ public class MainActivity extends BaseActivity implements CaptionState.Observer 
     private int startColor;
     private final Map<Long,Row> rowViews=new LinkedHashMap<>();
     private String lastDigest="";
-    private static final class Row { LinearLayout view;TextView en,zh,tag; }
+    private static final class Row { LinearLayout view;TextView en,zh; }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         if(!AppPrefs.prefs(this).contains("setupComplete"))AppPrefs.prefs(this).edit().putBoolean("setupComplete",getSharedPreferences("engine",0).contains("speechSource")).apply();
@@ -76,6 +76,7 @@ public class MainActivity extends BaseActivity implements CaptionState.Observer 
         if(landscapeControls!=null)landscapeControls.setVisibility(on?View.GONE:View.VISIBLE);
         if(Build.VERSION.SDK_INT>=30){WindowInsetsController controller=getWindow().getInsetsController();if(controller!=null){controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);if(on)controller.hide(WindowInsets.Type.systemBars());else controller.show(WindowInsets.Type.systemBars());}}
         else getWindow().getDecorView().setSystemUiVisibility(on?View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION:View.SYSTEM_UI_FLAG_VISIBLE);
+        if(status!=null&&lastDigest.length()>0){if(on&&scroll!=null)scroll.scrollTo(0,0);lastDigest="";changed();}
     }
     @Override public void onBackPressed(){if(focus)setFocus(false);else super.onBackPressed();}
     @Override protected void onSaveInstanceState(Bundle b){b.putBoolean("focus",focus);super.onSaveInstanceState(b);}
@@ -101,16 +102,21 @@ public class MainActivity extends BaseActivity implements CaptionState.Observer 
     @Override protected void onPause(){visible=false;CaptionState.S.changed();super.onPause();}
     @Override protected void onDestroy(){CaptionState.S.unobserve(this);super.onDestroy();}
     @Override public void changed(){
-        if(status==null)return;CaptionState s=CaptionState.S;LocalEngine engine=LocalEngine.get(this);Ui.setText(direction,SpeechLanguage.direction(this,engine.sourceLanguage(),engine.targetLanguage()));Ui.setText(status,s.ready&&!s.running&&!s.preparing&&s.status.startsWith("离线模型就绪")?tr("已就绪 · 可离线使用","Ready · works offline"):Ui.status(this,s.status));Ui.setText(models,Ui.modelSummary(this,engine));meter.setProgress(s.level);meter.setVisibility(s.running?View.VISIBLE:View.GONE);
+        if(status==null)return;CaptionState s=CaptionState.S;LocalEngine engine=LocalEngine.get(this);String languageDirection=SpeechLanguage.direction(this,engine.sourceLanguage(),engine.targetLanguage());if(SpeechLanguage.canonical(engine.sourceLanguage()).equals(SpeechLanguage.canonical(engine.targetLanguage())))languageDirection+=tr(" · 未翻译（原文直出）"," · source text only (not translated)");Ui.setText(direction,languageDirection);Ui.setText(status,s.ready&&!s.running&&!s.preparing&&s.status.startsWith("离线模型就绪")?tr("已就绪 · 可离线使用","Ready · works offline"):Ui.status(this,s.status));Ui.setText(models,Ui.modelSummary(this,engine));meter.setProgress(s.level);meter.setVisibility(s.running?View.VISIBLE:View.GONE);
         start.setEnabled((s.ready&&!ModelStore.active)||s.running);start.setAlpha(start.isEnabled()?1:0.5f);Ui.setText(start,s.running?tr("■ 停止字幕","■ Stop captions"):s.ready?tr("开始实时字幕","Start live captions"):tr("请先准备模型","Prepare a model first"));int color=s.running?0xFF663B3B:Ui.MINT;if(startColor!=color){startColor=color;start.setBackground(Ui.bg(this,color,14));}start.setTextColor(s.running?Ui.WHITE:Ui.BG);mic.setEnabled(!s.running);phone.setEnabled(!s.running);retry.setVisibility(!s.ready&&!s.preparing?View.VISIBLE:View.GONE);retry.setEnabled(!engine.configurationBusy());Ui.setText(retry,engine.translationAvailable()?tr("打开模型管理 / 重试","Models / Retry"):tr("更改说话 / 字幕语言","Change speech / caption languages"));
         boolean failed=engine.hasModelFailure()&&!s.preparing;
         recover.setVisibility(failed?View.VISIBLE:View.GONE);recover.setEnabled(!engine.configurationBusy()&&RuntimeHealth.thermal(this)<PowerManager.THERMAL_STATUS_CRITICAL);
         if(failed){status.setMaxLines(4);Ui.setText(status,engine.recoveryMessage());ModelRecovery.Plan plan=engine.recoveryPlan();Ui.setText(recover,plan==null?getString(R.string.recovery_models):getString(R.string.recovery_use,ModelRecovery.label(plan)));Ui.setText(retry,getString(R.string.recovery_retry));}else status.setMaxLines(2);
-        int n=0;StringBuilder digest=new StringBuilder().append(AppPrefs.font(this)).append(AppPrefs.english(this));for(CaptionState.Line l:s.lines)if(Ui.content(l.en)||Ui.content(l.zh)){n++;digest.append(l.id).append(l.en).append(l.zh).append(l.problem).append(l.done);}Ui.setText(count,n==0?"":n+tr(" 句"," lines"));
-        if(digest.toString().equals(lastDigest))return;lastDigest=digest.toString();boolean follow=rows.getHeight()-scroll.getHeight()-scroll.getScrollY()<dp(160);
-        java.util.Iterator<Map.Entry<Long,Row>> it=rowViews.entrySet().iterator();while(it.hasNext()){Map.Entry<Long,Row> e=it.next();boolean found=false;for(CaptionState.Line l:s.lines)if(l.id==e.getKey()&&(Ui.content(l.en)||Ui.content(l.zh))){found=true;break;}if(!found){rows.removeView(e.getValue().view);it.remove();}}
-        rows.setGravity(n==0?Gravity.CENTER:Gravity.TOP);if(n==0){if(empty.getParent()==null)rows.addView(empty,new LinearLayout.LayoutParams(-1,-2));return;}if(empty.getParent()!=null)rows.removeView(empty);
-        for(CaptionState.Line l:s.lines){if(!Ui.content(l.en)&&!Ui.content(l.zh))continue;Row r=rowViews.get(l.id);if(r==null){r=new Row();r.view=Ui.column(this);r.view.setPadding(0,0,0,dp(14));r.tag=Ui.text(this,"",10,Ui.MINT);r.zh=Ui.text(this,"",30,Ui.WHITE);r.zh.setTypeface(null,Typeface.BOLD);r.zh.setLineSpacing(dp(3),1);r.en=Ui.text(this,"",14,Ui.MUTED);r.en.setPadding(0,dp(5),0,0);r.view.addView(r.tag);r.view.addView(r.zh);r.view.addView(r.en);rows.addView(r.view);rowViews.put(l.id,r);}Ui.setText(r.tag,tr("● 实时草稿","● Live draft"));r.tag.setVisibility(l.done?View.GONE:View.VISIBLE);Ui.setText(r.zh,l.zh.isEmpty()?(l.problem.isEmpty()?tr("正在翻译…","Translating…"):l.problem):l.zh);r.zh.setTextSize(AppPrefs.font(this));Ui.setText(r.en,l.en);r.en.setVisibility(AppPrefs.english(this)?View.VISIBLE:View.GONE);}
+        int total=0;StringBuilder digest=new StringBuilder().append(AppPrefs.font(this)).append(AppPrefs.english(this)).append(focus);for(CaptionState.Line l:s.lines)if(Ui.content(l.en)||Ui.content(l.zh)){total++;digest.append(l.id).append(l.en).append(l.zh).append(l.problem).append(l.done);}Ui.setText(count,total==0?"":total+tr(" 句"," lines"));
+        if(digest.toString().equals(lastDigest))return;lastDigest=digest.toString();
+        java.util.ArrayList<CaptionState.Line> display=new java.util.ArrayList<>();
+        for(CaptionState.Line l:s.lines)if(Ui.content(l.en)||Ui.content(l.zh)){if(!focus)display.add(l);}
+        if(focus&&total>0){for(int i=s.lines.size()-1;i>=0;i--){CaptionState.Line l=s.lines.get(i);if(Ui.content(l.en)||Ui.content(l.zh)){display.add(l);break;}}}
+        int n=display.size();
+        boolean follow=rows.getHeight()-scroll.getHeight()-scroll.getScrollY()<dp(160);
+        java.util.Iterator<Map.Entry<Long,Row>> it=rowViews.entrySet().iterator();while(it.hasNext()){Map.Entry<Long,Row> e=it.next();boolean found=false;for(CaptionState.Line l:display)if(l.id==e.getKey()){found=true;break;}if(!found){rows.removeView(e.getValue().view);it.remove();}}
+        rows.setGravity(n==0||focus?Gravity.CENTER:Gravity.TOP);if(n==0){if(empty.getParent()==null)rows.addView(empty,new LinearLayout.LayoutParams(-1,-2));return;}if(empty.getParent()!=null)rows.removeView(empty);
+        for(CaptionState.Line l:display){Row r=rowViews.get(l.id);if(r==null){r=new Row();r.view=Ui.column(this);r.view.setPadding(0,0,0,dp(14));r.zh=Ui.text(this,"",30,Ui.WHITE);r.zh.setTypeface(null,Typeface.BOLD);r.zh.setLineSpacing(dp(3),1);r.en=Ui.text(this,"",14,Ui.MUTED);r.en.setPadding(0,dp(5),0,0);r.view.addView(r.zh);r.view.addView(r.en);rows.addView(r.view);rowViews.put(l.id,r);}String main=l.zh.isEmpty()?(l.problem.isEmpty()?l.en:l.problem):l.zh;Ui.setText(r.zh,main.isEmpty()?tr("正在翻译…","Translating…"):main);r.zh.setTextSize(AppPrefs.font(this));Ui.setText(r.en,l.en);r.en.setVisibility(AppPrefs.english(this)&&!l.en.isEmpty()&&!l.en.equals(main)?View.VISIBLE:View.GONE);}
         if(follow)scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
     }
 }
