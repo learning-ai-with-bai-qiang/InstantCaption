@@ -327,7 +327,7 @@ public final class LocalEngine {
             } }
         }
     }
-    private synchronized boolean requestCurrent(TranslationBacklog.Request r){return r.epoch==epoch&&!pending.superseded(r);}
+    private synchronized boolean requestCurrent(TranslationBacklog.Request r){return r.epoch==epoch;}
     private void overloaded(long id,int revision){
         String message=AppPrefs.localized(context).getString(R.string.translation_overload);
         CaptionState.S.translationProblem(id,revision,message);

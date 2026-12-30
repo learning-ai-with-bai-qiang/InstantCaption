@@ -111,7 +111,7 @@ public class MainActivity extends BaseActivity implements CaptionState.Observer 
         if(digest.toString().equals(lastDigest))return;lastDigest=digest.toString();
         java.util.ArrayList<CaptionState.Line> display=new java.util.ArrayList<>();
         for(CaptionState.Line l:s.lines)if(Ui.content(l.en)||Ui.content(l.zh)){if(!focus)display.add(l);}
-        if(focus&&total>0){for(int i=s.lines.size()-1;i>=0;i--){CaptionState.Line l=s.lines.get(i);if(Ui.content(l.en)||Ui.content(l.zh)){display.add(l);break;}}}
+        if(focus&&total>0){CaptionState.Line pick=null;for(int i=s.lines.size()-1;i>=0;i--){CaptionState.Line l=s.lines.get(i);if(!Ui.content(l.en)&&!Ui.content(l.zh))continue;if(pick==null)pick=l;if(!l.zh.isEmpty()||!l.problem.isEmpty()){pick=l;break;}}if(pick!=null)display.add(pick);}
         int n=display.size();
         boolean follow=rows.getHeight()-scroll.getHeight()-scroll.getScrollY()<dp(160);
         java.util.Iterator<Map.Entry<Long,Row>> it=rowViews.entrySet().iterator();while(it.hasNext()){Map.Entry<Long,Row> e=it.next();boolean found=false;for(CaptionState.Line l:display)if(l.id==e.getKey()){found=true;break;}if(!found){rows.removeView(e.getValue().view);it.remove();}}

@@ -101,10 +101,11 @@ final class FloatingCaptionOverlay {
     }
     private boolean tapQuickAction(float rawX,float rawY){
         if(edge!=0||panel==null||panel.getVisibility()!=View.VISIBLE)return false;
-        Rect bounds=new Rect();
+        int[] location=new int[2];
         for(View view:quickActions){
             if(view.getVisibility()!=View.VISIBLE)continue;
-            if(view.getGlobalVisibleRect(bounds)&&bounds.contains((int)rawX,(int)rawY)){view.performClick();return true;}
+            view.getLocationOnScreen(location);
+            if(rawX>=location[0]&&rawX<location[0]+view.getWidth()&&rawY>=location[1]&&rawY<location[1]+view.getHeight()){view.performClick();return true;}
         }
         return false;
     }

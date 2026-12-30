@@ -139,13 +139,21 @@ public class CaptionService extends Service implements CaptionState.Observer {
         boolean show=CaptionState.S.running && CaptionState.S.overlay && Settings.canDrawOverlays(this) && BaseActivity.visibleActivities==0;
         if (!show) { removeOverlay(); return; }
         CaptionState.Line last=CaptionState.S.lines.isEmpty()?null:CaptionState.S.lines.get(CaptionState.S.lines.size()-1);
+        CaptionState.Line shown=last;
+        if(last!=null&&last.zh.isEmpty()&&last.problem.isEmpty()){
+            // Keep the latest finished translation on screen while the next utterance is running.
+            for(int i=CaptionState.S.lines.size()-2;i>=0;i--){
+                CaptionState.Line earlier=CaptionState.S.lines.get(i);
+                if(earlier.recognitionSequence>overlayClearedThrough&&(!earlier.zh.isEmpty()||!earlier.problem.isEmpty())){shown=earlier;break;}
+            }
+        }
         String text;
-        if(last==null)text=Ui.t(this,"等待所选语言的人声…","Waiting for speech in the selected language…");
-        else if(!last.zh.isEmpty())text=last.zh;
-        else if(!last.problem.isEmpty())text=last.problem;
-        else if(!last.en.isEmpty())text=last.en;
+        if(shown==null)text=Ui.t(this,"等待所选语言的人声…","Waiting for speech in the selected language…");
+        else if(!shown.zh.isEmpty())text=shown.zh;
+        else if(!shown.problem.isEmpty())text=shown.problem;
+        else if(!shown.en.isEmpty())text=shown.en;
         else text=Ui.t(this,"正在翻译…","Translating…");
-        String source=last==null?"":last.en;
+        String source=shown==null?"":shown.en;
         if(idle||(last!=null&&last.recognitionSequence<=overlayClearedThrough)){text="";source="";}
         try{overlay.show(text,source);}catch(RuntimeException error){removeOverlay();CaptionState.S.status="悬浮字幕暂不可用，请检查悬浮窗权限";}
     }

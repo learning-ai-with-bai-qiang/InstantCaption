@@ -15,6 +15,7 @@ public final class CaptionState {
         public String en = "", zh = "", problem = "";
         public boolean done;
         public int revision;
+        public int translatedRevision = -1;
         public long recognitionSequence;
         Line(long id) { this.id = id; }
     }
@@ -42,7 +43,10 @@ public final class CaptionState {
     public void chinese(long id, String text, int revision, int ms) {
         MAIN.post(() -> {
             Line line = findExisting(id);
-            if (line == null || line.revision != revision) return;
+            // Accept finished translations of earlier drafts: newer drafts may have moved on
+            // while the translator was running. Never overwrite a newer translation.
+            if (line == null || revision > line.revision || revision < line.translatedRevision) return;
+            line.translatedRevision = revision;
             line.zh = text; line.problem=""; translateMs = ms; changed();
         });
     }
